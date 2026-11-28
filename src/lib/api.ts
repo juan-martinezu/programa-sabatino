@@ -1,5 +1,5 @@
 import { DEFAULT_TEMPLATES } from './defaultTemplates.ts'
-import { toPartRows, toSongRows, toTemplatePart, type PartRecord } from './rows.ts'
+import { toSongRows, toTemplatePart, type PartRecord } from './rows.ts'
 import { db } from './supabase.ts'
 import { CATEGORIES, type Program, type Song, type Template } from './types.ts'
 
@@ -39,8 +39,8 @@ async function categoryIds(churchId: string): Promise<Map<string, string>> {
 }
 
 /**
- * Crea las categorías y las plantillas iniciales que falten.
- * Se puede repetir sin duplicar nada.
+ * Deja una iglesia nueva con las categorías y las plantillas iniciales.
+ * No toca las plantillas si la iglesia ya tiene alguna.
  */
 export async function ensureDefaults(churchId: string): Promise<void> {
   check(
@@ -51,26 +51,29 @@ export async function ensureDefaults(churchId: string): Promise<void> {
         { onConflict: 'church_id,key', ignoreDuplicates: true },
       ),
   )
-  const existing = check(await db().from('templates').select('name').eq('church_id', churchId))
-  const names = new Set((existing ?? []).map((t) => t.name))
-  const ids = await categoryIds(churchId)
-
-  for (const template of DEFAULT_TEMPLATES.filter((t) => !names.has(t.name))) {
-    const id = crypto.randomUUID()
-    check(
-      await db()
-        .from('templates')
-        .insert({ id, church_id: churchId, name: template.name, title: template.title }),
-    )
-    const { error } = await db()
-      .from('template_parts')
-      .insert(toPartRows(template, churchId, id, ids))
-    if (error) {
-      // sin partes la plantilla no sirve: se borra para poder reintentar
-      await db().from('templates').delete().eq('id', id)
-      throw new Error(error.message)
-    }
+  const existing = check(
+    await db().from('templates').select('id').eq('church_id', churchId).limit(1),
+  )
+  if (existing?.length) return
+  for (const template of DEFAULT_TEMPLATES) {
+    await saveTemplate(churchId, { ...template, id: crypto.randomUUID() })
   }
+}
+
+export async function saveTemplate(churchId: string, template: StoredTemplate): Promise<void> {
+  check(
+    await db().rpc('save_template', {
+      template: template.id,
+      church: churchId,
+      template_name: template.name,
+      template_title: template.title,
+      parts: template.parts,
+    }),
+  )
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+  check(await db().from('templates').delete().eq('id', id))
 }
 
 export async function loadTemplates(churchId: string): Promise<StoredTemplate[]> {
@@ -116,7 +119,7 @@ export async function loadSongs(churchId: string): Promise<Song[]> {
   }
 }
 
-/** Carga el catálogo en una iglesia que aún no tiene cantos. */
+/** Agrega cantos al catálogo. Si algo falla, no queda nada a medias. */
 export async function importSongs(churchId: string, parsed: Song[]): Promise<void> {
   const rows = toSongRows(parsed, churchId, await categoryIds(churchId), () => crypto.randomUUID())
   try {
@@ -127,24 +130,130 @@ export async function importSongs(churchId: string, parsed: Song[]): Promise<voi
       check(await db().from('song_categories').insert(rows.links.slice(i, i + BATCH)))
     }
   } catch (error) {
-    // deshacer lo insertado para no dejar un catálogo a medias
-    await db()
-      .from('songs')
-      .delete()
-      .eq('church_id', churchId)
+    // de a pocos: los ids van en la dirección de la petición
+    for (let i = 0; i < rows.songs.length; i += 100) {
+      await db()
+        .from('songs')
+        .delete()
+        .in(
+          'id',
+          rows.songs.slice(i, i + 100).map((s) => s.id),
+        )
+    }
     throw error
   }
 }
 
-export async function saveProgram(
-  churchId: string,
-  templateId: string,
-  date: string,
-  program: Program,
-): Promise<void> {
+export async function saveSong(churchId: string, song: Song): Promise<void> {
   check(
+    await db().rpc('save_song', {
+      song: song.id,
+      church: churchId,
+      song_section: song.section,
+      song_number: song.number,
+      song_title: song.title,
+      category_keys: song.categories,
+    }),
+  )
+}
+
+export async function deleteSong(id: string): Promise<void> {
+  check(await db().from('songs').delete().eq('id', id))
+}
+
+export interface SavedProgram {
+  id: string
+  date: string
+  program: Program
+}
+
+export async function loadPrograms(churchId: string): Promise<SavedProgram[]> {
+  const rows = check(
     await db()
       .from('programs')
-      .insert({ church_id: churchId, template_id: templateId, service_date: date, content: program }),
+      .select('id, service_date, content')
+      .eq('church_id', churchId)
+      .order('service_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(100),
   )
+  return (rows ?? []).map((r) => ({
+    id: r.id as string,
+    date: r.service_date as string,
+    program: r.content as Program,
+  }))
+}
+
+/** Crea el programa, o lo actualiza si se pasa su id. Devuelve el id. */
+export async function saveProgram(
+  churchId: string,
+  templateId: string | null,
+  date: string,
+  program: Program,
+  id?: string,
+): Promise<string> {
+  const row = { service_date: date, content: program }
+  const query = id
+    ? db().from('programs').update(row).eq('id', id)
+    : db()
+        .from('programs')
+        .insert({ ...row, church_id: churchId, template_id: templateId })
+  const saved = check(await query.select('id').single())
+  return saved!.id as string
+}
+
+export async function deleteProgram(id: string): Promise<void> {
+  check(await db().from('programs').delete().eq('id', id))
+}
+
+export interface Member {
+  user_id: string
+  email: string
+  role: Church['role']
+}
+
+export interface Invitation {
+  email: string
+  role: Church['role']
+}
+
+/** Falso si aún no se ejecutó la migración 002 en Supabase. */
+export async function acceptInvitations(): Promise<boolean> {
+  const { error } = await db().rpc('accept_invitations')
+  if (error?.code === 'PGRST202') return false
+  if (error) throw new Error(error.message)
+  return true
+}
+
+export async function loadMembers(churchId: string) {
+  const [members, invitations] = await Promise.all([
+    db().rpc('list_members', { church: churchId }),
+    db().from('invitations').select('email, role').eq('church_id', churchId).order('email'),
+  ])
+  return {
+    members: check(members) as Member[],
+    invitations: check(invitations) as Invitation[],
+  }
+}
+
+export async function invite(churchId: string, { email, role }: Invitation): Promise<void> {
+  check(
+    await db()
+      .from('invitations')
+      .upsert({ church_id: churchId, email: email.trim().toLowerCase(), role }),
+  )
+}
+
+export async function cancelInvitation(churchId: string, email: string): Promise<void> {
+  check(await db().from('invitations').delete().eq('church_id', churchId).eq('email', email))
+}
+
+export async function setRole(churchId: string, userId: string, role: Church['role']) {
+  check(
+    await db().from('members').update({ role }).eq('church_id', churchId).eq('user_id', userId),
+  )
+}
+
+export async function removeMember(churchId: string, userId: string): Promise<void> {
+  check(await db().from('members').delete().eq('church_id', churchId).eq('user_id', userId))
 }
