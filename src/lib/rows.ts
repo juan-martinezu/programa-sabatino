@@ -1,4 +1,4 @@
-import type { Song, Template, TemplatePart } from './types.ts'
+import type { Song, TemplatePart } from './types.ts'
 
 /** Filas listas para insertar a partir de los cantos leídos del Excel. */
 export function toSongRows(
@@ -23,24 +23,6 @@ export function toSongRows(
     }),
   )
   return { songs: rows, links }
-}
-
-export function toPartRows(
-  template: Template,
-  churchId: string,
-  templateId: string,
-  categoryIds: ReadonlyMap<string, string>,
-) {
-  return template.parts.map((part, position) => ({
-    church_id: churchId,
-    template_id: templateId,
-    position,
-    heading: part.heading,
-    category_id: part.categoryKey ? (categoryIds.get(part.categoryKey) ?? null) : null,
-    song_count: part.songCount,
-    show_leader: part.showLeader,
-    fixed_lines: part.fixedLines,
-  }))
 }
 
 export interface PartRecord {

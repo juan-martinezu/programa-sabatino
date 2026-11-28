@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { listChurches, type Church } from './lib/api.ts'
+import { acceptInvitations, listChurches, type Church } from './lib/api.ts'
 import { supabase } from './lib/supabase.ts'
 import ChurchSetup from './pages/ChurchSetup.tsx'
 import Login from './pages/Login.tsx'
@@ -36,12 +36,23 @@ function Churches({ userId }: { userId: string }) {
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [outdated, setOutdated] = useState(false)
+  const [creating, setCreating] = useState(false)
 
   useEffect(() => {
-    listChurches(userId)
+    acceptInvitations()
+      .then((ready) => {
+        setOutdated(!ready)
+        return listChurches(userId)
+      })
       .then(setChurches)
       .catch((e: Error) => setError(e.message))
   }, [userId, reload])
+
+  function created() {
+    setCreating(false)
+    setReload((n) => n + 1)
+  }
 
   const church = churches?.find((c) => c.id === selected) ?? churches?.[0]
 
@@ -55,6 +66,12 @@ function Churches({ userId }: { userId: string }) {
       </header>
       {error && <p className="error">{error}</p>}
       {!churches && !error && <p>Cargando…</p>}
+      {outdated && (
+        <p className="error">
+          Falta actualizar la base de datos: ejecuta <code>002_gestion.sql</code> en el SQL Editor
+          de Supabase.
+        </p>
+      )}
       {churches && churches.length > 1 && (
         <label>
           Iglesia
@@ -67,8 +84,19 @@ function Churches({ userId }: { userId: string }) {
           </select>
         </label>
       )}
-      {churches?.length === 0 && <ChurchSetup onCreated={() => setReload((n) => n + 1)} />}
-      {church && <Workspace key={church.id} church={church} />}
+      {churches?.length === 0 && <ChurchSetup onCreated={created} />}
+      {church && <Workspace key={church.id} church={church} userId={userId} />}
+      {church && (
+        <footer>
+          {creating ? (
+            <ChurchSetup onCreated={created} />
+          ) : (
+            <button className="link" onClick={() => setCreating(true)}>
+              Crear otra iglesia
+            </button>
+          )}
+        </footer>
+      )}
     </main>
   )
 }

@@ -5,3 +5,13 @@ export function nextSaturday(from: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
+
+/** "2026-11-28" → "sáb, 28 nov 2026" */
+export function formatDate(date: string): string {
+  return new Date(`${date}T00:00`).toLocaleDateString('es', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}

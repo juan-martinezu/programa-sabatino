@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextSaturday } from '../src/lib/dates.ts'
-import { DEFAULT_TEMPLATES } from '../src/lib/defaultTemplates.ts'
-import { toPartRows, toSongRows, toTemplatePart } from '../src/lib/rows.ts'
+import { toSongRows } from '../src/lib/rows.ts'
 import { searchSongs } from '../src/lib/search.ts'
 import { CATEGORIES, type Song } from '../src/lib/types.ts'
 
@@ -59,14 +58,4 @@ describe('filas de la base de datos', () => {
     ])
   })
 
-  it('una plantilla se guarda y se lee igual', () => {
-    const template = DEFAULT_TEMPLATES[0]
-    const parts = toPartRows(template, 'igl', 'tpl', categories).map(({ category_id, ...row }) =>
-      toTemplatePart({
-        ...row,
-        categories: category_id ? { key: category_id.replace('id-', '') } : null,
-      }),
-    )
-    expect(parts).toEqual(template.parts)
-  })
 })
