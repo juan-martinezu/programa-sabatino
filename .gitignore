@@ -1,0 +1,18 @@
+node_modules
+dist
+dist-ssr
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# secretos
+.env*
+!.env.example
+*.local
+
+# datos de la iglesia (no se suben)
+data/
+*.xlsx
+*.pptx
