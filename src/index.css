@@ -1,6 +1,14 @@
 :root {
+  --accent: #1f6f8b;
+  --line: #8886;
+  --error: #c62828;
   font-family: system-ui, sans-serif;
+  line-height: 1.4;
   color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
@@ -11,4 +19,131 @@ main {
   max-width: 40rem;
   margin: 0 auto;
   padding: 1rem;
+}
+
+header,
+.song,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+header {
+  justify-content: space-between;
+}
+
+h1 {
+  font-size: 1.4rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin-top: 2rem;
+}
+
+h3 {
+  font-size: 1rem;
+  margin: 0.25rem 0;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+label.check {
+  display: inline-block;
+  margin-right: 1rem;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+input:not([type='checkbox']),
+select,
+textarea {
+  display: block;
+  width: 100%;
+}
+
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.link {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
+
+.part {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+.part p {
+  margin: 0.25rem 0;
+}
+
+.song {
+  margin: 0.35rem 0;
+}
+
+.song span {
+  flex: 1;
+}
+
+.search ul {
+  list-style: none;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.search li button {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 0.25rem;
+}
+
+.actions {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  padding: 0.75rem 0;
+  background: Canvas;
+}
+
+.actions p {
+  width: 100%;
+  margin: 0;
+}
+
+.error {
+  color: var(--error);
 }
